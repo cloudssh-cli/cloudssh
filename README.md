@@ -142,6 +142,14 @@ Colours are `#rrggbb`. A file with a mistake is skipped, and choosing it tells y
 
 Config (`~/.config/cloudssh/config.yaml`, `$XDG_CONFIG_HOME/cloudssh/config.yaml` when set, or `--config`):
 
+```sh
+cloudssh config init    # write the file with every default setting, each explained (--force to overwrite)
+cloudssh config view    # print the file's path, then its contents (the defaults if there is no file yet)
+cloudssh config edit    # open it in $VISUAL or $EDITOR (vi if neither is set); mistakes are reported on save
+```
+
+All three take `--config` to work on another file. A full file looks like this:
+
 ```yaml
 cloud: aws
 profile: default
