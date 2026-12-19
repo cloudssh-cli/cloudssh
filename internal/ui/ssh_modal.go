@@ -19,10 +19,14 @@ import (
 
 const authTimeout = 20 * time.Second
 
+// relayCheckTimeout bounds the provider's Relay check before the dialog opens.
+const relayCheckTimeout = 8 * time.Second
+
 // sshModal lets the user pick the user, IP and method, preview
 // the command, then hand the terminal to ssh. When the provider can push a
-// temporary key (e.g. EC2 Instance Connect on AWS) or a tunnel is running, those
-// choices appear as extra fields. tab moves between fields, left/right change a choice.
+// temporary key (e.g. EC2 Instance Connect on AWS), carry ssh over its own
+// channel (e.g. SSM Session Manager) or a tunnel is running, those choices
+// appear as extra fields. tab moves between fields, left/right change a choice.
 type sshModal struct {
 	host   provider.Host
 	user   textinput.Model
@@ -40,10 +44,28 @@ type sshModal struct {
 	auth    provider.Authorizer // nil when the provider has no temporary-key service
 	viaAuth bool                // connect with a temporary key pushed through auth
 
-	tunnels   []sshx.LocalTunnel // tunnels the user already runs that lead to this host
-	viaTunnel bool               // connect through tunnels[0] instead of directly
+	tunnels []sshx.LocalTunnel // tunnels the user already runs that lead to this host
+	relay   relayState         // the provider's own channel, if it has one
+	routes  []route            // the routes that apply, in display order
+	route   route              // the chosen one
 
 	focus int // index into fields()
+}
+
+// route is how ssh reaches the host.
+type route int
+
+const (
+	routeDirect route = iota // straight to its address
+	routeTunnel              // through tunnels[0], a tunnel the user runs
+	routeRelay               // over the provider's channel (provider.Relay), as a ProxyCommand
+)
+
+// relayState is the provider's Relay and whether it can reach this host
+// (err says why not). r is nil when the provider has no such channel.
+type relayState struct {
+	r   provider.Relay
+	err error
 }
 
 // sshField is one row of the dialog.
@@ -66,7 +88,7 @@ func (sm *sshModal) fields() []sshField {
 	if sm.auth != nil {
 		out = append(out, fieldMethod)
 	}
-	if len(sm.tunnels) > 0 {
+	if len(sm.routes) > 1 {
 		out = append(out, fieldRoute)
 	}
 	if sm.needKey && !sm.viaAuth {
@@ -99,20 +121,23 @@ func (sm *sshModal) refocus() tea.Cmd {
 	return nil
 }
 
-func (sm *sshModal) toggle(f sshField) {
+// toggle changes the choice on f; d (+1 / -1) is the direction for choices
+// with more than two options.
+func (sm *sshModal) toggle(f sshField, d int) {
 	switch f {
 	case fieldAddress:
 		sm.public = !sm.public
 	case fieldMethod:
 		sm.viaAuth = !sm.viaAuth
 	case fieldRoute:
-		sm.viaTunnel = !sm.viaTunnel
+		n := len(sm.routes)
+		sm.route = sm.routes[(slices.Index(sm.routes, sm.route)+d+n)%n]
 	}
 }
 
 // newSSHModal builds the dialog. requireKey is false in demo mode, where
 // there are no real key files to miss.
-func newSSHModal(h provider.Host, cfg config.Config, auth provider.Authorizer, tunnels []sshx.LocalTunnel, requireKey bool) (*sshModal, tea.Cmd) {
+func newSSHModal(h provider.Host, cfg config.Config, auth provider.Authorizer, tunnels []sshx.LocalTunnel, relay relayState, requireKey bool) (*sshModal, tea.Cmd) {
 	in := textinput.New()
 	in.Prompt = ""
 	in.Width = 30
@@ -130,6 +155,19 @@ func newSSHModal(h provider.Host, cfg config.Config, auth provider.Authorizer, t
 		auth:    auth,
 		viaAuth: auth != nil && (cfg.SSHMethod == auth.AuthName() || cfg.SSHMethod == config.LegacySSHMethodTemporaryKey),
 		tunnels: tunnels,
+		relay:   relay,
+	}
+	if h.PrivateIP != "" || h.PublicIP != "" {
+		sm.routes = append(sm.routes, routeDirect)
+	}
+	if len(tunnels) > 0 {
+		sm.routes = append(sm.routes, routeTunnel)
+	}
+	if relay.r != nil {
+		sm.routes = append(sm.routes, routeRelay)
+	}
+	if len(sm.routes) > 0 {
+		sm.route = sm.routes[0] // direct when the host has an address, else the relay; a tunnel is never picked for you
 	}
 	if requireKey && h.KeyName != "" && sm.pemDir != "" {
 		if f, _ := sshx.FindPem(sm.pemDir, h.KeyName); f == "" {
@@ -154,11 +192,29 @@ func (sm *sshModal) pref() string {
 
 func (sm *sshModal) username() string { return strings.TrimSpace(sm.user.Value()) }
 
+// resolve builds the target for the chosen route: the address (or the
+// relay's ProxyCommand) and, when pemDir is set, the host's pem file.
+func (sm *sshModal) resolve(h provider.Host, user, pemDir string) (sshx.Target, error) {
+	if sm.route == routeRelay {
+		return sshx.Relayed(h, user, pemDir, sm.relay.r.RelayCommand(h, 22))
+	}
+	t, err := sshx.Resolve(h, user, sm.pref(), pemDir)
+	return sm.withTunnel(t), err
+}
+
+// relayProblem is why the chosen relay route cannot be used ("" when it can).
+func (sm *sshModal) relayProblem() string {
+	if sm.route != routeRelay || sm.relay.err == nil {
+		return ""
+	}
+	return sm.relay.r.RelayLabel() + " unavailable: " + sm.relay.err.Error()
+}
+
 // withTunnel points t at the running tunnel when the user chose it. The host
 // key is stored under the instance, not under 127.0.0.1:<port>, so known_hosts
 // stays valid across tunnels on different ports.
 func (sm *sshModal) withTunnel(t sshx.Target) sshx.Target {
-	if !sm.viaTunnel || len(sm.tunnels) == 0 {
+	if sm.route != routeTunnel || len(sm.tunnels) == 0 {
 		return t
 	}
 	alias := sm.host.ID
@@ -172,11 +228,11 @@ func (sm *sshModal) withTunnel(t sshx.Target) sshx.Target {
 
 // target resolves the address, and the key file for the plain ssh method.
 func (sm *sshModal) target() (sshx.Target, error) {
-	t, err := sshx.Resolve(sm.host, sm.username(), sm.pref(), sm.pemDir)
+	t, err := sm.resolve(sm.host, sm.username(), sm.pemDir)
 	if err == nil && sm.needKey {
 		t, err = sm.withChosenKey(t)
 	}
-	return sm.withTunnel(t), err
+	return t, err
 }
 
 // errKey is a problem with the key file typed in: the dialog stays open on the Key field.
@@ -210,10 +266,17 @@ func (sm *sshModal) key(m *Model, msg tea.KeyMsg) (bool, tea.Cmd) {
 		return false, sm.move(-1)
 	case "left", "right", " ":
 		if sm.current() != fieldUser && sm.current() != fieldKey { // on a choice these change it; in a text box they edit
-			sm.toggle(sm.current())
+			d := 1
+			if msg.String() == "left" {
+				d = -1
+			}
+			sm.toggle(sm.current(), d)
 			return false, nil
 		}
 	case "enter":
+		if p := sm.relayProblem(); p != "" { // the dialog stays open; the preview says the same
+			return false, m.setStatus("error: " + p)
+		}
 		if sm.viaAuth {
 			return true, tea.Batch(m.setStatus("pushing a temporary key via "+sm.auth.AuthLabel()+"..."), sm.authorize())
 		}
@@ -244,8 +307,8 @@ func (sm *sshModal) key(m *Model, msg tea.KeyMsg) (bool, tea.Cmd) {
 // authorize generates a throwaway key, has the provider install it, and
 // returns the target to connect with.
 func (sm *sshModal) authorize() tea.Cmd {
-	host, user, pref, auth := sm.host, sm.username(), sm.pref(), sm.auth
-	snapshot := *sm // withTunnel reads the toggles; the dialog is gone by the time this runs
+	host, user, auth := sm.host, sm.username(), sm.auth
+	snapshot := *sm // resolve reads the toggles; the dialog is gone by the time this runs
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), authTimeout)
 		defer cancel()
@@ -257,12 +320,12 @@ func (sm *sshModal) authorize() tea.Cmd {
 			return tempKeyMsg{key: key, err: err}
 		}
 		host.KeyName = "" // the temporary key replaces any pem file
-		t, err := sshx.Resolve(host, user, pref, "")
+		t, err := snapshot.resolve(host, user, "")
 		if err != nil {
 			return tempKeyMsg{key: key, err: err}
 		}
 		t.KeyFile, t.OnlyKey, t.KeyLabel = key.Path, true, auth.AuthLabel()
-		return tempKeyMsg{target: snapshot.withTunnel(t), key: key}
+		return tempKeyMsg{target: t, key: key}
 	}
 }
 
@@ -292,15 +355,18 @@ func (sm *sshModal) preview(w int) []string {
 		}
 		return out
 	}
+	if p := sm.relayProblem(); p != "" {
+		return lines(errorStyle, p)
+	}
 	if sm.viaAuth {
 		h := sm.host
 		h.KeyName = ""
-		t, err := sshx.Resolve(h, sm.username(), sm.pref(), "")
+		t, err := sm.resolve(h, sm.username(), "")
 		if err != nil {
 			return lines(errorStyle, err.Error())
 		}
 		t.KeyFile, t.OnlyKey, t.KeyLabel = "<temporary key>", true, sm.auth.AuthLabel()
-		return lines(statusStyle, sm.withTunnel(t).DisplayLine())
+		return lines(statusStyle, t.DisplayLine())
 	}
 	t, err := sm.target()
 	var ek errKey
@@ -310,7 +376,7 @@ func (sm *sshModal) preview(w int) []string {
 	if err != nil {
 		return lines(errorStyle, err.Error())
 	}
-	out := lines(statusStyle, "ssh "+strings.Join(t.Args(), " "))
+	out := lines(statusStyle, t.CommandLine())
 	if t.KeyNote != "" {
 		out = append(out, lines(errorStyle, "key: "+t.KeyNote)...)
 	}
@@ -345,9 +411,31 @@ func (sm *sshModal) view(w, h int) string {
 		}
 		body = append(body, "")
 	}
-	if len(sm.tunnels) > 0 {
-		body = append(body, label(fieldRoute, "Route"),
-			"  "+radio(!sm.viaTunnel, "Direct", sm.addr())+"   "+radio(sm.viaTunnel, "Running tunnel", "127.0.0.1:"+strconv.Itoa(sm.tunnels[0].Port)), "")
+	if len(sm.routes) > 1 {
+		var opts []string
+		for _, r := range sm.routes {
+			switch r {
+			case routeDirect:
+				opts = append(opts, radio(sm.route == r, "Direct", sm.addr()))
+			case routeTunnel:
+				opts = append(opts, radio(sm.route == r, "Running tunnel", "127.0.0.1:"+strconv.Itoa(sm.tunnels[0].Port)))
+			case routeRelay:
+				detail := "no address needed"
+				if sm.relay.err != nil {
+					detail = "unavailable"
+				}
+				opts = append(opts, radio(sm.route == r, sm.relay.r.RelayLabel(), detail))
+			}
+		}
+		body = append(body, label(fieldRoute, "Route"))
+		if row := strings.Join(opts, "   "); lipgloss.Width(row) <= tw {
+			body = append(body, "  "+row)
+		} else { // too wide side by side (all three routes on a narrow terminal): one per line
+			for _, o := range opts {
+				body = append(body, "  "+o)
+			}
+		}
+		body = append(body, "")
 	}
 	hints := "enter connect · esc cancel"
 	if len(sm.fields()) > 1 {

@@ -219,6 +219,16 @@ func TestSSHDialogUsesTheDefaultUserFromTheImageAndOffersTheTemporaryKey(t *test
 	mustNotContain(t, m, "SSH =>")
 }
 
+func TestSSHDialogRoutesThroughSSMSessionManager(t *testing.T) {
+	m := demo(t)
+	m = press(m, "S") // api-prod-1: a private instance with a running SSM agent
+	mustContain(t, m, "Route", "Direct", "SSM Session Manager", "no address needed")
+	m = press(m, "tab", "tab", "right") // past Method to Route, then change it
+	mustContain(t, m, "ProxyCommand=aws ssm start-session --target i-0", "AWS-StartSSHSession", "ubuntu@i-0")
+	m = press(m, "esc")
+	mustNotContain(t, m, "SSH =>")
+}
+
 func TestAutoScalingGroupDrillsIntoItsInstances(t *testing.T) {
 	m := demo(t)
 	m = press(m, "4")
