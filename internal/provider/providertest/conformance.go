@@ -394,6 +394,14 @@ func (w *walker) checkAuthAndHosts(p provider.Provider) {
 			t.Errorf("ResolveHost(%s) = %+v, %v", w.host.ID, h, err)
 		}
 	}
+	if r, ok := p.(provider.Relay); ok && w.host != nil {
+		if r.RelayLabel() == "" || len(r.RelayCommand(*w.host, 22)) == 0 {
+			t.Errorf("Relay needs a RelayLabel and a RelayCommand (got %q, %q)", r.RelayLabel(), r.RelayCommand(*w.host, 22))
+		}
+		if err := r.RelayCheck(w.ctx, provider.Host{}); err == nil {
+			t.Errorf("%s", "RelayCheck must refuse a host it cannot identify")
+		}
+	}
 	a, ok := p.(provider.Authenticator)
 	if !ok {
 		return
