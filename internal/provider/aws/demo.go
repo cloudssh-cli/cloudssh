@@ -38,7 +38,7 @@ func NewDemo(pageSize int32) *Provider {
 func (p *Provider) Demo() bool { return p.demo != nil }
 
 func (d *demoState) clients(a *demoAccount) *clients {
-	return &clients{ec2: &demoEC2{a}, asg: &demoASG{a}, ecs: &demoECS{a}, eks: &demoEKS{a}, eic: &demoEIC{a}, sts: &demoSTS{a}, iam: &demoIAM{a}}
+	return &clients{ec2: &demoEC2{a}, asg: &demoASG{a}, ecs: &demoECS{a}, eks: &demoEKS{a}, eic: &demoEIC{a}, ssm: &demoSSM{a}, sts: &demoSTS{a}, iam: &demoIAM{a}}
 }
 
 // useDemo switches to the demo account named profile.
