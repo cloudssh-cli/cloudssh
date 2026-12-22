@@ -3,11 +3,21 @@ name: release
 # changelog from Conventional Commits). Merging that PR tags the release and this
 # workflow then builds the binaries (GoReleaser), attaches them to the GitHub
 # Release and updates the Homebrew tap. Nobody tags by hand.
-# Run it manually to dry-run GoReleaser (snapshot build, publishes nothing).
+# Run it manually (Actions > release > Run workflow) with one of two modes:
+#   dry-run            snapshot build, publishes nothing
+#   release-candidate  builds main as vX.Y.Z-rc.N, X.Y.Z being the version in the open
+#                      Release PR, and publishes a signed GitHub pre-release. Homebrew,
+#                      "latest", the Release PR and CHANGELOG.md are left alone.
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      mode:
+        description: dry-run publishes nothing; release-candidate publishes a pre-release from main
+        type: choice
+        options: [dry-run, release-candidate]
+        default: dry-run
 
 # Read-only by default; each job asks for exactly what it needs.
 permissions:
@@ -35,7 +45,7 @@ jobs:
     permissions:
       contents: write
       id-token: write   # keyless cosign signing
-    # needs: + always() so the manual dry run (where release-please is skipped) still runs
+    # needs: + always() so manual runs (where release-please is skipped) still run
     if: always() && (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.release_created == 'true')
     runs-on: ubuntu-latest
     steps:
@@ -43,13 +53,24 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ needs.release-please.outputs.tag_name || github.sha }}
+      # The tag is local: GitHub creates the real one when GoReleaser publishes.
+      - if: inputs.mode == 'release-candidate'
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Release candidates are built from main only (got $GITHUB_REF)"
+            exit 1
+          fi
+          tag=$(sh scripts/release-candidate.sh tag)
+          sh scripts/release-candidate.sh notes "$tag" > "$RUNNER_TEMP/rc-notes.md"
+          git tag "$tag"
+          echo "Release candidate: $tag" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with: { go-version-file: go.mod }
       - run: go test -count=1 ./...
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
-      # Manual runs build a snapshot, which skips signing, so prove here that cosign
+      # Dry runs build a snapshot, which skips signing, so prove here that cosign
       # can sign with this runner's identity using the same flags as .goreleaser.yaml.
-      - if: github.event_name == 'workflow_dispatch'
+      - if: inputs.mode == 'dry-run'
         run: |
           echo probe > "$RUNNER_TEMP/probe.txt"
           cosign sign-blob --yes --bundle="$RUNNER_TEMP/probe.txt.sigstore.json" "$RUNNER_TEMP/probe.txt"
@@ -60,7 +81,7 @@ jobs:
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
         with:
           version: "~> v2"
-          args: release --clean ${{ github.event_name == 'workflow_dispatch' && '--snapshot' || '' }}
+          args: release --clean ${{ inputs.mode == 'dry-run' && '--snapshot' || inputs.mode == 'release-candidate' && format('--release-notes={0}/rc-notes.md', runner.temp) || '' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
