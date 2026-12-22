@@ -29,6 +29,12 @@ curl -fsSL https://raw.githubusercontent.com/cloudssh-cli/cloudssh/main/scripts/
 
 Or download a binary for your OS/arch from the GitHub Releases page and put it on your `PATH`. Verify with `checksums.txt`.
 
+To try the next version early, pick a release candidate (`-rc.N`, marked "Pre-release") from the [releases page](https://github.com/cloudssh-cli/cloudssh/releases) and name it explicitly. Homebrew and the plain install command always give you the latest stable version:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/cloudssh-cli/cloudssh/main/scripts/install.sh | VERSION=0.2.0-rc.1 sh
+```
+
 Build and run from source via Docker:
 
 ```sh
