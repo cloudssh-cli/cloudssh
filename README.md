@@ -29,6 +29,12 @@ curl -fsSL https://raw.githubusercontent.com/cloudssh-cli/cloudssh/main/scripts/
 
 Or download a binary for your OS/arch from the GitHub Releases page and put it on your `PATH`. Verify with `checksums.txt`.
 
+To try the next version early, pick a release candidate (`-rc.N`, marked "Pre-release") from the [releases page](https://github.com/cloudssh-cli/cloudssh/releases) and name it explicitly. Homebrew and the plain install command always give you the latest stable version:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/cloudssh-cli/cloudssh/main/scripts/install.sh | VERSION=0.2.0-rc.1 sh
+```
+
 Build and run from source via Docker:
 
 ```sh
@@ -78,7 +84,7 @@ Start on a specific screen with `--view dashboard|ec2|ecs|eks|asg|vpc`. Press `?
 | `esc` `[` · `]` | clear search, then go back one level inside the view (`[` goes back, `]` forward again) |
 | `-` | toggle between this view and the previous one |
 | `{` `}` | back / forward through the views you visited (dashboard, EC2, ECS, …), like a browser |
-| `S` | SSH dialog: user, private/public IP, command preview, and a *Method* choice (`tab` to the row, `←/→` to change) to connect with [EC2 Instance Connect](#ec2-instance-connect) instead of your own key |
+| `S` | SSH dialog: user, private/public IP, command preview, and a *Method* choice (`tab` to the row, `←/→` to change) to connect with [EC2 Instance Connect](#ec2-instance-connect) instead of your own key, and a *Route* choice to go through [SSM Session Manager](#ssm-session-manager) |
 | `/` `f` `s` | search loaded rows. One syntax for search and filters: a space or `&` is AND, `\|` or `,` is OR, `!a` is NOT, `( )` groups. A space separates whole conditions, each evaluated on its own and ANDed: `web\|api !canary` = (web or api) and not canary; inside one condition `&` binds tighter than `\|` (`↑↓` in the box recall previous searches). The first page shows at once, the next few load in the background, and opening search loads more; the title shows `[25+]` while pages remain |
 | `F` | server-side filters: every filter (name, state, type, AZ, IPs, ASG, …) is listed, fill in the ones you want; the same syntax as search (below); `R` resets them all |
 | `shift`+letter | sort by a column, again to reverse (letters listed in `?`) |
@@ -142,6 +148,14 @@ Colours are `#rrggbb`. A file with a mistake is skipped, and choosing it tells y
 
 Config (`~/.config/cloudssh/config.yaml`, `$XDG_CONFIG_HOME/cloudssh/config.yaml` when set, or `--config`):
 
+```sh
+cloudssh config init    # write the file with every default setting, each explained (--force to overwrite)
+cloudssh config view    # print the file's path, then its contents (the defaults if there is no file yet)
+cloudssh config edit    # open it in $VISUAL or $EDITOR (vi if neither is set); mistakes are reported on save
+```
+
+All three take `--config` to work on another file. A full file looks like this:
+
 ```yaml
 cloud: aws
 profile: default
@@ -165,6 +179,18 @@ theme: auto                        # auto (follows the terminal, dark if unknown
 No key pair needed: in the SSH dialog move to *Method* with `tab` and press `→` (or make it the default with `ssh_method: instance-connect` in the config file, or `--ssh-method instance-connect`; the older value `temporary-key` still works). cloudssh generates a throwaway ed25519 key with `ssh-keygen`, pushes the public half to the instance with `SendSSHPublicKey` (valid for about 60 seconds), runs your system `ssh` with only that key, and deletes it when the session ends. No AWS CLI is needed.
 
 Requirements: the IAM permission `ec2-instance-connect:SendSSHPublicKey`, an AMI with Instance Connect installed (Amazon Linux 2/2023, Ubuntu 20.04+), port 22 reachable from your machine, and the right user (the dialog pre-fills the AMI's default). Private-only instances need a network path (VPN, bastion); EC2 Instance Connect Endpoint tunnels are not supported yet.
+
+## SSM Session Manager
+
+Instances with no reachable address or no open port 22 can still be reached when they run the SSM agent. The SSH dialog offers a **Route: SSM Session Manager** choice (`tab` to *Route*, `←/→` to pick it): cloudssh then runs your system `ssh` with
+
+```sh
+ssh -o ProxyCommand='aws ssm start-session --target i-0abc123 --document-name AWS-StartSSHSession --parameters portNumber=22 --region <region> --profile <profile>' ec2-user@i-0abc123
+```
+
+using the region and profile the app is signed in with. It is still ssh, so it combines with your key, the pem file or the *EC2 Instance Connect* method, and the host key is stored under the instance id. For an instance with no address at all, it is the only route and is preselected.
+
+Before the dialog opens cloudssh checks the route (`ssm:DescribeInstanceInformation`): when the AWS CLI v2 or the [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html) is missing, the instance is not managed or its agent is offline, the choice shows as *unavailable* and selecting it says why. Requirements: the instance has the SSM agent and an instance role with `AmazonSSMManagedInstanceCore`, sshd listens on the instance, and you have the permissions in [docs/iam.md](docs/iam.md#ssm-session-manager-optional).
 
 ## Private instances: use your own tunnel
 

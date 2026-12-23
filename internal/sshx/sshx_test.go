@@ -211,3 +211,26 @@ func TestLabelledKeyShowsAsTheLabelNotATempPath(t *testing.T) {
 		t.Fatalf("table must not show the temp path:\n%s", tbl)
 	}
 }
+
+func TestRelayedAddressesTheHostByIDThroughTheProxyCommand(t *testing.T) {
+	dir := t.TempDir()
+	pem := filepath.Join(dir, "prod.pem")
+	if err := os.WriteFile(pem, []byte("k"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := provider.Host{ID: "i-0abc", KeyName: "prod", DefaultUser: "ec2-user"} // no address at all
+	got, err := Relayed(h, "", dir, []string{"relay", "open", "--target", "i-0abc", "--name", "it's 100%"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"-o", `ProxyCommand=relay open --target i-0abc --name 'it'\''s 100%%'`, "-i", pem, "-o", "IdentitiesOnly=yes", "ec2-user@i-0abc"}
+	if !reflect.DeepEqual(got.Args(), want) {
+		t.Fatalf("args\n got %q\nwant %q", got.Args(), want)
+	}
+	if _, err := Relayed(provider.Host{PrivateIP: "10.0.0.1"}, "u", "", []string{"relay"}); err == nil {
+		t.Fatal("a host without an id cannot be relayed")
+	}
+	if _, err := Relayed(h, "u", "", nil); err == nil {
+		t.Fatal("no proxy command must be an error")
+	}
+}

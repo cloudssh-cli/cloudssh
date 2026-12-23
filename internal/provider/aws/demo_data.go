@@ -11,6 +11,7 @@ import (
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	ecstypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
 	ekstypes "github.com/aws/aws-sdk-go-v2/service/eks/types"
+	ssmtypes "github.com/aws/aws-sdk-go-v2/service/ssm/types"
 
 	"github.com/cloudssh-cli/cloudssh/internal/provider"
 )
@@ -48,6 +49,8 @@ type demoAccount struct {
 
 	eksClusters []ekstypes.Cluster
 	nodegroups  map[string][]ekstypes.Nodegroup
+
+	managed []ssmtypes.InstanceInformation // instances registered with SSM
 }
 
 type demoBuilder struct {
@@ -138,6 +141,7 @@ type inst struct {
 	name, typ, subnet, image, key, asg string
 	state                              ec2types.InstanceStateName
 	public, spot, arm                  bool
+	noSSM                              bool // no SSM agent registered (Session Manager cannot reach it)
 	age                                time.Duration
 	extra                              map[string]string
 }
@@ -197,7 +201,30 @@ func (b *demoBuilder) instance(o inst) string {
 		}
 	}
 	b.acc.instances = append(b.acc.instances, i)
+	b.register(i, o.noSSM)
 	return *i.InstanceId
+}
+
+// register adds the instance's SSM agent the way SSM reports it: online while
+// running, connection lost once stopped; pending (not yet registered) and
+// terminated (deregistered) instances are absent, as are those with noSSM.
+func (b *demoBuilder) register(i ec2types.Instance, noSSM bool) {
+	ping := ssmtypes.PingStatusOnline
+	switch i.State.Name {
+	case ec2types.InstanceStateNameRunning:
+	case ec2types.InstanceStateNameStopped, ec2types.InstanceStateNameStopping:
+		ping = ssmtypes.PingStatusConnectionLost
+	default:
+		return
+	}
+	if noSSM {
+		return
+	}
+	b.acc.managed = append(b.acc.managed, ssmtypes.InstanceInformation{
+		InstanceId: i.InstanceId, PingStatus: ping, ResourceType: ssmtypes.ResourceTypeEc2Instance,
+		PlatformType: ssmtypes.PlatformTypeLinux, AgentVersion: awssdk.String("3.3.1142.0"), IPAddress: i.PrivateIpAddress,
+		LastPingDateTime: awssdk.Time(b.now.Add(-5 * time.Minute)),
+	})
 }
 
 func dashed(ip string) string {
@@ -429,7 +456,7 @@ func demoProd(now time.Time) *demoAccount {
 	b.instance(inst{name: "old-build-agent", typ: "t3.small", subnet: "private-c", image: al2023, key: "prod-key", state: ec2types.InstanceStateNameTerminated, age: 2000 * time.Hour})
 	b.instance(inst{name: "dr-web-1", typ: "t3.medium", subnet: "dr-a", image: al2023, key: "prod-key", state: ec2types.InstanceStateNameStopped, age: 1000 * time.Hour})
 	b.instance(inst{name: "dr-db-1", typ: "r6g.large", subnet: "dr-b", image: debianARM, key: "db-key", arm: true, state: ec2types.InstanceStateNameStopped, age: 1000 * time.Hour})
-	b.instance(inst{name: "legacy-ftp", typ: "t2.micro", subnet: "default-a", image: al2023, key: "legacy-key", public: true, age: 4000 * time.Hour})
+	b.instance(inst{name: "legacy-ftp", typ: "t2.micro", subnet: "default-a", image: al2023, key: "legacy-key", public: true, noSSM: true, age: 4000 * time.Hour})
 
 	b.asg("web-prod-asg", 2, 8, 4)
 	b.asg("batch-workers-asg", 0, 120, 90)
@@ -506,7 +533,7 @@ func demoSandbox(now time.Time) *demoAccount {
 	def := b.vpc("", "172.31.0.0/16", true)
 	b.sub("default-a", "", def, "172.31.0.0/20", 0, true)
 	b.sub("default-b", "", def, "172.31.16.0/20", 1, true)
-	b.instance(inst{name: "playground", typ: "t3.micro", subnet: "default-a", image: al2023, key: "cloudssh-sandbox-key", public: true})
+	b.instance(inst{name: "playground", typ: "t3.micro", subnet: "default-a", image: al2023, key: "cloudssh-sandbox-key", public: true, noSSM: true})
 	b.instance(inst{name: "scratch", typ: "t3.nano", subnet: "default-b", image: al2023, key: "cloudssh-sandbox-key", state: ec2types.InstanceStateNameStopped})
 	b.finishSubnets()
 	return b.acc // no ASGs, ECS or EKS: the empty states

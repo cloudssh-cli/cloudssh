@@ -482,7 +482,7 @@ func TestTunnelOptionHiddenAndInertWithoutAMatchingTunnel(t *testing.T) {
 	}
 	m, _ = send(m, key("tab"))
 	m, _ = send(m, tea.KeyMsg{Type: tea.KeyRight})
-	if m.modal == nil || m.modal.(*sshModal).viaTunnel {
+	if m.modal == nil || m.modal.(*sshModal).route == routeTunnel {
 		t.Fatal("arrows must be inert without a tunnel")
 	}
 }

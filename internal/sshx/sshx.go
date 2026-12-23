@@ -84,13 +84,47 @@ func Resolve(h provider.Host, user, preferIP, pemDir string) (Target, error) {
 	if user == "" {
 		user = h.DefaultUser // set by the provider (e.g. from the machine image); may stay empty
 	}
-	t := Target{User: user, Address: addr}
+	return withPem(Target{User: user, Address: addr}, h, pemDir), nil
+}
+
+// Relayed is Resolve for a connection carried by a ProxyCommand over the
+// cloud's own channel (see provider.Relay): ssh addresses the host by its ID,
+// which also keys known_hosts, so the host key stays valid whatever its
+// addresses are. proxy is the ProxyCommand's argv.
+func Relayed(h provider.Host, user, pemDir string, proxy []string) (Target, error) {
+	if h.ID == "" {
+		return Target{}, errors.New("host id unknown")
+	}
+	if len(proxy) == 0 {
+		return Target{}, errors.New("no proxy command")
+	}
+	if user == "" {
+		user = h.DefaultUser
+	}
+	t := withPem(Target{User: user, Address: h.ID}, h, pemDir)
+	t.Options = append(t.Options, "ProxyCommand="+ProxyCommand(proxy))
+	return t, nil
+}
+
+// ProxyCommand joins argv into the value of ssh's ProxyCommand option: ssh
+// hands it to a shell, so each word is quoted, and expands %-tokens, so a
+// literal % is doubled.
+func ProxyCommand(argv []string) string {
+	parts := make([]string, len(argv))
+	for i, a := range argv {
+		parts[i] = shellQuote(a)
+	}
+	return strings.ReplaceAll(strings.Join(parts, " "), "%", "%%")
+}
+
+// withPem adds <pemDir>/<KeyName>.pem when it exists (see Resolve).
+func withPem(t Target, h provider.Host, pemDir string) Target {
 	if h.KeyName != "" && pemDir != "" {
 		t.KeyFile, t.KeyNote = findPem(pemDir, h.KeyName)
 		t.OnlyKey = t.KeyFile != ""
 		logx.L().Debug("pem lookup", "key_name", h.KeyName, "dir", pemDir, "file", t.KeyFile, "note", t.KeyNote)
 	}
-	return t, nil
+	return t
 }
 
 // FindPem looks for <dir>/<name>.pem; see findPem.

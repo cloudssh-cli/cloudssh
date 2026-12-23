@@ -198,6 +198,12 @@ func TestDemoDataIsConsistentAndShapedLikeAWS(t *testing.T) {
 				t.Errorf("%s: public ip %s must come from the documentation range", name, *i.PublicIpAddress)
 			}
 		}
+		for _, info := range a.managed { // SSM only knows instances that exist and have not been terminated
+			i, ok := byID[awssdk.ToString(info.InstanceId)]
+			if !ok || i.State.Name == ec2types.InstanceStateNameTerminated {
+				t.Errorf("%s: SSM lists %s, which is not a live instance", name, awssdk.ToString(info.InstanceId))
+			}
+		}
 		for id := range a.images {
 			check("ami", id)
 		}

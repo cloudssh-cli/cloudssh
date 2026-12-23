@@ -78,3 +78,32 @@ Only needed if you choose the *EC2 Instance Connect* method in the SSH dialog. T
 ```
 
 Scope `Resource` (or add a tag condition) to the instances people may connect to.
+
+## SSM Session Manager (optional)
+
+Only needed if you choose the *SSM Session Manager* route in the SSH dialog. cloudssh checks that the instance is managed with `ssm:DescribeInstanceInformation` (this one needs `Resource: "*"`); the AWS CLI then opens the session with `ssm:StartSession` on the `AWS-StartSSHSession` document, and `ssm:TerminateSession` lets it close your own session.
+
+```json
+[
+  {
+    "Effect": "Allow",
+    "Action": "ssm:DescribeInstanceInformation",
+    "Resource": "*"
+  },
+  {
+    "Effect": "Allow",
+    "Action": "ssm:StartSession",
+    "Resource": [
+      "arn:aws:ec2:*:*:instance/*",
+      "arn:aws:ssm:*:*:document/AWS-StartSSHSession"
+    ]
+  },
+  {
+    "Effect": "Allow",
+    "Action": ["ssm:TerminateSession", "ssm:ResumeSession"],
+    "Resource": "arn:aws:ssm:*:*:session/${aws:userid}-*"
+  }
+]
+```
+
+Scope the instance `Resource` (or add a tag condition) to the instances people may connect to. The instance itself needs an instance profile with the AWS managed policy `AmazonSSMManagedInstanceCore` and a running SSM agent.

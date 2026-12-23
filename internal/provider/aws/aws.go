@@ -17,6 +17,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ecs"
 	"github.com/aws/aws-sdk-go-v2/service/eks"
 	"github.com/aws/aws-sdk-go-v2/service/iam"
+	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 
 	"github.com/cloudssh-cli/cloudssh/internal/provider"
@@ -34,6 +35,7 @@ type clients struct {
 	ecs ecsAPI
 	eks eksAPI
 	eic instanceConnect
+	ssm ssmAPI
 	sts stsAPI
 	iam iamAPI
 }
@@ -94,6 +96,7 @@ func buildClients(ctx context.Context, profile, regionFlag string) (*clients, st
 		ecs: ecs.NewFromConfig(cfg),
 		eks: eks.NewFromConfig(cfg),
 		eic: ec2instanceconnect.NewFromConfig(cfg),
+		ssm: ssm.NewFromConfig(cfg),
 		sts: sts.NewFromConfig(cfg),
 		iam: iam.NewFromConfig(cfg),
 	}
