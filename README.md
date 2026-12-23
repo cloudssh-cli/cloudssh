@@ -29,6 +29,12 @@ curl -fsSL https://raw.githubusercontent.com/cloudssh-cli/cloudssh/main/scripts/
 
 Or download a binary for your OS/arch from the GitHub Releases page and put it on your `PATH`. Verify with `checksums.txt`.
 
+To try the next version early, pick a release candidate (`-rc.N`, marked "Pre-release") from the [releases page](https://github.com/cloudssh-cli/cloudssh/releases) and name it explicitly. Homebrew and the plain install command always give you the latest stable version:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/cloudssh-cli/cloudssh/main/scripts/install.sh | VERSION=0.2.0-rc.1 sh
+```
+
 Build and run from source via Docker:
 
 ```sh
@@ -141,6 +147,14 @@ colors:
 Colours are `#rrggbb`. A file with a mistake is skipped, and choosing it tells you what is wrong.
 
 Config (`~/.config/cloudssh/config.yaml`, `$XDG_CONFIG_HOME/cloudssh/config.yaml` when set, or `--config`):
+
+```sh
+cloudssh config init    # write the file with every default setting, each explained (--force to overwrite)
+cloudssh config view    # print the file's path, then its contents (the defaults if there is no file yet)
+cloudssh config edit    # open it in $VISUAL or $EDITOR (vi if neither is set); mistakes are reported on save
+```
+
+All three take `--config` to work on another file. A full file looks like this:
 
 ```yaml
 cloud: aws

@@ -40,15 +40,11 @@ func NewRootCmd() *cobra.Command {
 		SilenceErrors: true,
 		Version:       version.Version,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			explicit := cfgPath != ""
-			if !explicit {
-				p, err := config.DefaultPath()
-				if err != nil {
-					return err
-				}
-				cfgPath = p
+			path, explicit, err := resolveConfigPath(cfgPath)
+			if err != nil {
+				return err
 			}
-			cfg, err := config.Load(cfgPath, explicit)
+			cfg, err := config.Load(path, explicit)
 			if err != nil {
 				return err
 			}
@@ -125,7 +121,7 @@ func NewRootCmd() *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.StringVarP(&cfgPath, "config", "c", "", "path to config file (default: $XDG_CONFIG_HOME/cloudssh/config.yaml)")
+	cmd.PersistentFlags().StringVarP(&cfgPath, "config", "c", "", "path to config file (default: $XDG_CONFIG_HOME/cloudssh/config.yaml)")
 	f.StringVar(&cloudName, "cloud", "", "cloud to use: "+strings.Join(cloud.Names(), ", ")+" (default aws)")
 	f.StringVar(&profile, "profile", "", "sign-in profile (what a profile means depends on the cloud)")
 	f.StringVar(&region, "region", "", "region (cloud specific)")
@@ -137,6 +133,7 @@ func NewRootCmd() *cobra.Command {
 	f.IntVar(&pageSize, "page-size", 0, "items per page (minimum 5)")
 	f.StringVar(&theme, "theme", "", "colour theme: "+strings.Join(ui.ThemeNames(), ", ")+" (default auto: follows the terminal background, dark if unknown); your own: <config dir>/themes/<name>.yaml")
 	f.StringVar(&view, "view", "", "screen to open first: dashboard or a resource key of the chosen cloud (default: its first resource)")
+	cmd.AddCommand(newConfigCmd(&cfgPath))
 	cmd.SetVersionTemplate(fmt.Sprintf("cloudssh %s (commit %s, built %s)\n", version.Version, version.Commit, version.Date))
 	return cmd
 }
