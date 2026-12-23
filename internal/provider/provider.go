@@ -13,6 +13,7 @@
 //	HostResolver   enrich a Host just before ssh (e.g. default user from the image)
 //	Authenticator  sign-in state, profile list and switching, "how am I signed in"
 //	Authorizer     a short-lived key service (AWS: EC2 Instance Connect)
+//	Relay          carry ssh over the cloud's own channel (AWS: SSM Session Manager)
 //	Demoer         the provider runs on built-in sample data (cloudssh --demo)
 //
 // providertest.Conformance checks a provider against this contract.
@@ -146,6 +147,22 @@ type Authorizer interface {
 	// lower-case word such as "instance-connect" on AWS.
 	AuthName() string
 	AuthorizeSSH(ctx context.Context, h Host, user, publicKey string) error
+}
+
+// Relay is optionally implemented by a Provider that can carry ssh over the
+// cloud's own control channel instead of a direct network path, for hosts with
+// no reachable address or no open ssh port (e.g. AWS SSM Session Manager). The
+// UI offers it as a Route in the ssh dialog and runs RelayCommand as ssh's
+// ProxyCommand, so keys, temporary keys and ~/.ssh/config keep working.
+type Relay interface {
+	// RelayLabel names the channel in the UI, e.g. "SSM Session Manager" on AWS.
+	RelayLabel() string
+	// RelayCheck says whether h can be reached this way now. A non-nil error
+	// is a short, friendly reason shown in the dialog: a local tool is
+	// missing, the host is not registered with the service, a permission.
+	RelayCheck(ctx context.Context, h Host) error
+	// RelayCommand is the argv ssh runs as its ProxyCommand to reach port on h.
+	RelayCommand(h Host, port int) []string
 }
 
 // ProfileInfo describes one locally configured profile.

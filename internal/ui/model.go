@@ -47,7 +47,10 @@ type drilledMsg struct {
 type resolvedMsg struct {
 	host    provider.Host
 	tunnels []sshx.LocalTunnel // already-running tunnels that lead to host
-	err     error
+	// relayErr is why the provider's Relay cannot reach host (nil when it
+	// can, or when the provider has none).
+	relayErr error
+	err      error
 }
 
 // tempKeyMsg is the result of pushing a temporary key through the cloud:
@@ -594,11 +597,16 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			logx.L().Error("resolving host failed", "err", msg.err)
 			return m, m.setStatus("error: " + msg.err.Error())
 		}
-		if msg.host.PrivateIP == "" && msg.host.PublicIP == "" {
-			return m, m.setStatus("error: host has no reachable IP address")
-		}
 		auth, _ := m.prov.(provider.Authorizer)
-		sm, cmd := newSSHModal(msg.host, m.cfg, auth, msg.tunnels, !m.demo)
+		relay, _ := m.prov.(provider.Relay)
+		if msg.host.PrivateIP == "" && msg.host.PublicIP == "" && (relay == nil || msg.relayErr != nil) {
+			status := "error: host has no reachable IP address"
+			if relay != nil {
+				status += "; " + relay.RelayLabel() + ": " + msg.relayErr.Error()
+			}
+			return m, m.setStatus(status)
+		}
+		sm, cmd := newSSHModal(msg.host, m.cfg, auth, msg.tunnels, relayState{r: relay, err: msg.relayErr}, !m.demo)
 		m.modal = sm
 		return m, cmd
 
@@ -928,6 +936,7 @@ func (m Model) connect(s *screen) (tea.Model, tea.Cmd) {
 	}
 	statusCmd := m.setStatus("resolving ssh user...")
 	resolver, _ := m.prov.(provider.HostResolver)
+	relay, _ := m.prov.(provider.Relay)
 	detect := m.detectTunnels
 	return m, tea.Batch(statusCmd, func() tea.Msg {
 		ctx := context.Background()
@@ -942,7 +951,13 @@ func (m Model) connect(s *screen) (tea.Model, tea.Cmd) {
 		if detect != nil {
 			tunnels = sshx.TunnelsFor(detect(ctx), h)
 		}
-		return resolvedMsg{host: h, tunnels: tunnels}
+		var relayErr error
+		if relay != nil {
+			rctx, cancel := context.WithTimeout(ctx, relayCheckTimeout)
+			relayErr = relay.RelayCheck(rctx, h)
+			cancel()
+		}
+		return resolvedMsg{host: h, tunnels: tunnels, relayErr: relayErr}
 	})
 }
 

@@ -18,6 +18,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/eks"
 	ekstypes "github.com/aws/aws-sdk-go-v2/service/eks/types"
 	"github.com/aws/aws-sdk-go-v2/service/iam"
+	"github.com/aws/aws-sdk-go-v2/service/ssm"
+	ssmtypes "github.com/aws/aws-sdk-go-v2/service/ssm/types"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/aws/smithy-go"
 )
@@ -454,6 +456,43 @@ var (
 	_ instanceConnect = (*demoEIC)(nil)
 	_                 = ekstypes.ClusterStatusActive
 )
+
+// ---- SSM ----
+
+type demoSSM struct{ a *demoAccount }
+
+// DescribeInstanceInformation supports the InstanceIds filter only (anything
+// else is an error, as for EC2) and MaxResults 5-50 like the real API.
+func (d *demoSSM) DescribeInstanceInformation(_ context.Context, in *ssm.DescribeInstanceInformationInput, _ ...func(*ssm.Options)) (*ssm.DescribeInstanceInformationOutput, error) {
+	if len(in.InstanceInformationFilterList) > 0 {
+		return nil, apiErr("InvalidFilterKey", "the demo implements Filters, not InstanceInformationFilterList")
+	}
+	if m := awssdk.ToInt32(in.MaxResults); in.MaxResults != nil && (m < 5 || m > 50) {
+		return nil, apiErr("ValidationException", "MaxResults must be between 5 and 50")
+	}
+	items := d.a.managed
+	for _, f := range in.Filters {
+		if awssdk.ToString(f.Key) != "InstanceIds" {
+			return nil, apiErr("InvalidFilterKey", "The filter key '%s' is not valid.", awssdk.ToString(f.Key))
+		}
+		var kept []ssmtypes.InstanceInformation
+		for _, it := range items {
+			for _, v := range f.Values {
+				if v == awssdk.ToString(it.InstanceId) {
+					kept = append(kept, it)
+				}
+			}
+		}
+		items = kept
+	}
+	lo, hi, next, err := page(len(items), in.NextToken, awssdk.ToInt32(in.MaxResults))
+	if err != nil {
+		return nil, err
+	}
+	return &ssm.DescribeInstanceInformationOutput{InstanceInformationList: items[lo:hi], NextToken: next}, nil
+}
+
+var _ ssmAPI = (*demoSSM)(nil)
 
 // ---- STS / IAM (who am I) ----
 
