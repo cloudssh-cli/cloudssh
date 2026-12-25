@@ -9,6 +9,8 @@ A [k9s](https://k9scli.io)-style terminal UI for browsing cloud resources and SS
 
 SSH is the real `ssh` binary: cloudssh suspends its UI, hands your terminal to `ssh`, and resumes when you exit, so `~/.ssh/config`, agents and ProxyJump all work.
 
+**Website:** [cloudssh-cli.github.io](https://cloudssh-cli.github.io/), with a simulation you can try in the browser.
+
 ![cloudssh demo](docs/demo.gif)
 
 ## Install
