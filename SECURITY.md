@@ -22,4 +22,4 @@ Only the latest release receives security fixes.
 
 ## Verifying a download
 
-Each release ships `checksums.txt`, signed with [cosign](https://github.com/sigstore/cosign) (keyless) and an SBOM per archive. See "Verify your download" in the [README](README.md#verify-your-download).
+Each release ships `checksums.txt`, signed with [cosign](https://github.com/sigstore/cosign) (keyless) and an SBOM per archive. See [Verify your download](docs/install.md#verify-your-download).
