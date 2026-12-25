@@ -13,7 +13,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Pull requests that touch only docs skip the jobs below. Filtering here and not with
+  # `on.pull_request.paths-ignore`: a workflow skipped by path never reports its required
+  # checks, which blocks the merge. If this job fails, everything runs.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { fetch-depth: 2 } # the PR merge commit and its base
+      - id: diff
+        if: github.event_name == 'pull_request'
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- . ':!*.md' ':!docs/'; then
+            echo docs_only=true >> "$GITHUB_OUTPUT"
+          fi
+
   lint:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -32,6 +52,8 @@ jobs:
       - run: ~/go/bin/golangci-lint run
 
   vuln:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -47,21 +69,28 @@ jobs:
       - run: ~/go/bin/govulncheck ./...
 
   test:
+    needs: changes
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
         # Windows is not a supported target (ssh/sh/file-mode assumptions), so it is not tested.
         os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    # Docs-only PRs skip the steps, not the job: a skipped matrix job never reports the
+    # required "test (<os>)" checks. They also use Linux, so nothing waits for a macOS runner.
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || matrix.os }}
     # macOS runners on private repos bill at 10x and can sit in the queue for
     # a long time; never let one hold the run open.
     timeout-minutes: 15
     continue-on-error: ${{ matrix.os == 'macos-latest' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - if: needs.changes.outputs.docs_only != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - if: needs.changes.outputs.docs_only != 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod }
-      - run: go test -race -count=1 ./...
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: go test -race -count=1 ./...
 
   # Runs the //go:build integration tests against a real AWS account via OIDC.
   # Skipped for forks / PRs from forks (no secrets) and when the role is unset.
