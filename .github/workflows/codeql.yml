@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # Safe here only because this check is not required to merge (see the note in ci.yml).
+    paths-ignore: ['**/*.md', 'docs/**']
   schedule:
     - cron: "17 4 * * 1"
 
