@@ -43,7 +43,7 @@ cloudssh --profile prod --region us-east-1
 
 ## Features
 
-| | |
+| Feature | What you get |
 |---|---|
 | **Drill down** | EC2, ECS, EKS, Auto Scaling Groups and VPCs, from cluster to instance |
 | **Real SSH** | Runs your own `ssh`, so `~/.ssh/config`, agents and ProxyJump all work |
