@@ -43,6 +43,8 @@ cloudssh --profile prod --region us-east-1
 
 ## Features
 
+**Runs entirely on your machine, with your own AWS credentials.** It talks only to AWS and your instances: no cloudssh server, no telemetry.
+
 | Feature | What you get |
 |---|---|
 | **Drill down** | EC2, ECS, EKS, Auto Scaling Groups and VPCs, from cluster to instance |
@@ -75,9 +77,6 @@ cloudssh --profile prod --region us-east-1
 - **[IAM permissions](docs/iam.md)**: the exact policy
 - **[Installing](docs/install.md)**: downloads, verification, source builds
 - **[Contributing](CONTRIBUTING.md)**: everything runs in Docker, no Go toolchain needed
-
-> [!WARNING]
-> **cloudssh opens sessions to real machines, possibly production.** Check the `Auth:` and `Cloud:` lines in the header before you connect. You are responsible for what you connect to, and the software comes with no warranty.
 
 ## License
 
