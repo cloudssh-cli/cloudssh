@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/cloudssh-cli/cloudssh/compare/v0.2.0...v0.3.0) (2026-12-25)
+
+
+### Features
+
+* **aws:** connect to EC2 through SSM Session Manager ([#60](https://github.com/cloudssh-cli/cloudssh/issues/60)) ([8fe373a](https://github.com/cloudssh-cli/cloudssh/commit/8fe373a6f40e497dbaf67d8d6734cb09d2a43613)), refs [#19](https://github.com/cloudssh-cli/cloudssh/issues/19)
+
+
+### Fixes
+
+* **deps:** bump the go-deps group across 1 directory with 12 updates ([#63](https://github.com/cloudssh-cli/cloudssh/issues/63)) ([f6a8b41](https://github.com/cloudssh-cli/cloudssh/commit/f6a8b416bf3f953033216fe5d5b2eab93eb22334))
+
 ## [0.2.0](https://github.com/cloudssh-cli/cloudssh/compare/v0.1.3...v0.2.0) (2026-12-23)
 
 
