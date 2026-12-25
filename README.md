@@ -5,81 +5,80 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/cloudssh-cli/cloudssh/badge)](https://securityscorecards.dev/viewer/?uri=github.com/cloudssh-cli/cloudssh)
 
-A [k9s](https://k9scli.io)-style terminal UI for browsing cloud resources and SSHing into them. AWS today, other clouds are on the roadmap.
+**Browse your cloud and SSH into it, without leaving the terminal.** A [k9s](https://k9scli.io)-style UI for AWS today, with other clouds on the roadmap.
 
-SSH is the real `ssh` binary: cloudssh suspends its UI, hands your terminal to `ssh`, and resumes when you exit, so `~/.ssh/config`, agents and ProxyJump all work.
-
-**Website:** [cloudssh-cli.github.io](https://cloudssh-cli.github.io/), with a simulation you can try in the browser.
+**[Try it in your browser](https://cloudssh-cli.github.io/)** · [Install](#install) · [Keys](#keys) · [Docs](#documentation)
 
 ![cloudssh demo](docs/demo.gif)
 
 ## Install
 
-**Supported platforms:** macOS and Linux (amd64 and arm64). Windows is not supported natively (cloudssh relies on a Unix `ssh`, `sh` and file permissions); on Windows, run it inside [WSL](https://learn.microsoft.com/windows/wsl/) using the Linux build.
-
-Homebrew:
-
 ```sh
 brew install cloudssh-cli/tap/cloudssh
 ```
 
-Or the install script (verifies the checksum, no sudo needed):
+macOS and Linux, amd64 and arm64. On Windows, use [WSL](docs/install.md#supported-platforms).
+
+<details>
+<summary><b>No Homebrew?</b> Use the install script</summary>
+
+Verifies the checksum, no sudo needed:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/cloudssh-cli/cloudssh/main/scripts/install.sh | sh
 ```
 
-[More ways to install](docs/install.md): binary download, signature verification, release candidates, building from source.
+Or [download a binary, try a release candidate or build from source](docs/install.md).
 
-## Try it without an account
+</details>
 
-```sh
-cloudssh --demo
-```
+> [!TIP]
+> **No AWS account needed to try it.** `cloudssh --demo` runs on sample data and never touches the network.
 
-Runs on built-in sample data. No cloud account or network is used, and SSH opens a harmless local shell that shows the command it would have run.
-
-## Features
-
-- **Browse and drill down:** EC2 instances, ECS (clusters → services → tasks), EKS (clusters → node groups), Auto Scaling Groups and VPCs (→ subnets).
-- **Search and filter** with one small language: `web|api !canary` is (web or api) and not canary. [Syntax](docs/usage.md#searching-and-filtering)
-- **SSH your way:** your own keys, a throwaway key through [EC2 Instance Connect](docs/connecting.md#ec2-instance-connect) (`--ssh-method instance-connect`), [SSM Session Manager](docs/connecting.md#ssm-session-manager) (from version 0.3.0) or [a tunnel you already run](docs/connecting.md#private-instances-use-your-own-tunnel).
-- **Your AWS sign-in as it is:** profiles, SSO, environment keys or an instance role. Switch profile at any time with `p`.
-- **Read-only access is enough** to browse. [Exact IAM policy](docs/iam.md)
-- **Themes and a config file.** [Configuration](docs/configuration.md)
-
-## Usage
+Then sign in with a profile you already have:
 
 ```sh
 cloudssh --profile prod --region us-east-1
 ```
 
+## Features
+
+| | |
+|---|---|
+| **Drill down** | EC2, ECS, EKS, Auto Scaling Groups and VPCs, from cluster to instance |
+| **Real SSH** | Runs your own `ssh`, so `~/.ssh/config`, agents and ProxyJump all work |
+| **No key pair needed** | Connect with [EC2 Instance Connect](docs/connecting.md#ec2-instance-connect) (`--ssh-method instance-connect`) |
+| **Private instances** | Use [SSM Session Manager](docs/connecting.md#ssm-session-manager) (0.3.0 and later) or [your own tunnel](docs/connecting.md#private-instances-use-your-own-tunnel) |
+| **Fast search** | `web\|api !canary` finds web or api, but not canary ([syntax](docs/usage.md#searching-and-filtering)) |
+| **Read-only access** | Enough to browse everything ([IAM policy](docs/iam.md)) |
+| **Your sign-in** | Profiles, SSO, environment keys or an instance role |
+| **Themes** | Dark, light or [your own](docs/configuration.md#themes) |
+
+## Keys
+
 | Key | Action |
 |---|---|
-| `d` · `1`–`5` | dashboard · EC2, ECS, EKS, ASG, VPC |
-| `enter` | drill into the row; on instances, SSH |
-| `esc` | clear search, then go back |
-| `S` | SSH dialog: user, IP, method, command preview |
-| `/` · `F` | search loaded rows · server-side filters |
-| `p` | switch profile |
-| `?` · `q` | help with every key · quit |
+| <kbd>1</kbd> – <kbd>5</kbd> | EC2, ECS, EKS, ASG, VPC |
+| <kbd>enter</kbd> | open the row, or SSH into an instance |
+| <kbd>esc</kbd> | go back |
+| <kbd>S</kbd> | SSH options |
+| <kbd>/</kbd> | search |
+| <kbd>F</kbd> | filter on the server |
+| <kbd>p</kbd> | switch profile |
+| <kbd>?</kbd> | all keys |
 
 ## Documentation
 
-- [Usage](docs/usage.md): signing in, all keys, search and filter syntax
-- [Connecting](docs/connecting.md): EC2 Instance Connect, SSM Session Manager, private instances
-- [Configuration](docs/configuration.md): config file and themes
-- [IAM permissions](docs/iam.md)
-- [Installing](docs/install.md): downloads, verification, release candidates, source builds
+- **[Usage](docs/usage.md)**: signing in, all keys, search syntax
+- **[Connecting](docs/connecting.md)**: Instance Connect, SSM, private instances
+- **[Configuration](docs/configuration.md)**: config file and themes
+- **[IAM permissions](docs/iam.md)**: the exact policy
+- **[Installing](docs/install.md)**: downloads, verification, source builds
+- **[Contributing](CONTRIBUTING.md)**: everything runs in Docker, no Go toolchain needed
 
-## Contributing
-
-Everything runs in Docker; no Go toolchain is needed on your machine. `make check` runs what CI runs and `make help` lists the rest. See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Use at your own risk
-
-cloudssh acts with your own credentials: it lists real resources and opens SSH sessions to real machines (possibly production), and can push a short-lived key to a machine when you choose that method. Check the `Auth:` and `Cloud:` lines in the header (they show which account and region you are in) before connecting. You are responsible for what you connect to. The software comes with no warranty, as stated in the MIT license below.
+> [!WARNING]
+> **cloudssh opens sessions to real machines, possibly production.** Check the `Auth:` and `Cloud:` lines in the header before you connect. You are responsible for what you connect to, and the software comes with no warranty.
 
 ## License
 
-MIT
+[MIT](LICENSE)

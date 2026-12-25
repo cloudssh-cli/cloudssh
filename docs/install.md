@@ -2,6 +2,10 @@
 
 The [README](../README.md#install) has the Homebrew and install script commands. This page covers everything else.
 
+## Supported platforms
+
+macOS and Linux (amd64 and arm64). Windows is not supported natively (cloudssh relies on a Unix `ssh`, `sh` and file permissions); on Windows, run it inside [WSL](https://learn.microsoft.com/windows/wsl/) using the Linux build.
+
 ## Binary download
 
 Download a binary for your OS/arch from the [GitHub Releases page](https://github.com/cloudssh-cli/cloudssh/releases) and put it on your `PATH`. Verify with `checksums.txt` ([how](#verify-your-download)).

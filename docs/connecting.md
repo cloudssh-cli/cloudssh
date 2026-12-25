@@ -1,6 +1,8 @@
 # Connecting to instances
 
-By default cloudssh runs your system `ssh` with your own keys. The SSH dialog (`S`) also offers the choices below.
+SSH is the real `ssh` binary: cloudssh suspends its UI, hands your terminal to `ssh`, and resumes when you exit, so `~/.ssh/config`, agents and ProxyJump all work.
+
+By default it uses your own keys. The SSH dialog (`S`) also offers the choices below.
 
 ## EC2 Instance Connect
 
