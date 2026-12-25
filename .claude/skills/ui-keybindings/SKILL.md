@@ -17,11 +17,11 @@ Key handling lives in `internal/ui/model.go` (`handleKey` → `updateKey`).
 1. Handle it in `updateKey` (or the modal's `key`).
 2. Header hint in `Model.hints()` only for *action* keys (ssh, filters, search, refresh, reset, next page, back, views, dashboard, help, quit). Navigation (move/page/top/bottom/scroll), column sorting and the per-screen drill `enter` are intentionally NOT in the header: they live in `help.go` (`?`). `? Help` is always the first hint (first column) so it survives narrow terminals; it is not repeated in the footer.
 3. Entry in `help.go` (`newHelp`).
-4. README key table.
+4. Key table in `docs/usage.md` (and the short one in the README if it is a key every newcomer needs).
 5. Tests in `nav_test.go`/`model_test.go`: the key works, it does not leak from search/modals, and `TestEveryStateFitsTheScreen` still passes.
 6. Verify the look with the `tui-preview` skill.
 
 
 ## Colours and themes
-Users add themes as `~/.config/cloudssh/themes/<name>.yaml` (`ParseTheme`/`LoadThemes`); a new role must be a key in `Theme.roles()` and documented in the README.
+Users add themes as `~/.config/cloudssh/themes/<name>.yaml` (`ParseTheme`/`LoadThemes`); a new role must be a key in `Theme.roles()` and documented in `docs/configuration.md`.
 Never write a colour literal in `internal/ui`. Every colour is a role of `Theme` (`theme.go`); styles are rebuilt from it by `applyTheme`. Use the existing styles (`hintKeyStyle`, `helpKeyStyle`, …) or add a role to *every* theme (`TestThemesAreCompleteAndDistinct` checks). The help page deliberately uses its own roles (`HelpKey`, `HelpHead`) so it does not look like the header.
